@@ -92,3 +92,28 @@ jobs:
 
           docker push $REGISTRY/jobtracker-backend:latest
           docker push $REGISTRY/jobtracker-frontend:latest
+
+
+        
+      - name: Deploy backend to ECS
+        run: |
+          aws ecs update-service \
+            --cluster jobtracker-cluster \
+            --service jobtracker-backend-service \
+            --force-new-deployment
+
+      - name: Deploy frontend to ECS
+        run: |
+          aws ecs update-service \
+            --cluster jobtracker-cluster \
+            --service jobtracker-frontend-service \
+            --force-new-deployment
+
+      - name: Wait for ECS services to stabilize
+        run: |
+          aws ecs wait services-stable \
+            --cluster jobtracker-cluster \
+            --services \
+              jobtracker-backend-service \
+              jobtracker-frontend-service
+
