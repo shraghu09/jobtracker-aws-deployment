@@ -1,3 +1,4 @@
+
 package com.akshay.jobtracker.controller;
 
 import org.junit.jupiter.api.Test;
@@ -7,8 +8,9 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import java.time.LocalDate;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -17,10 +19,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 class JobTrackerApiIntegrationTest {
-    @Autowired private MockMvc mockMvc;
+
+    @Autowired
+    private MockMvc mockMvc;
 
     @Test
     void registrationAuthenticationAndApplicationOwnershipWorkEndToEnd() throws Exception {
+
         String suffix = UUID.randomUUID().toString();
         String ownerToken = register("owner-" + suffix + "@example.com");
         String otherToken = register("other-" + suffix + "@example.com");
@@ -34,7 +39,8 @@ class JobTrackerApiIntegrationTest {
                 .andExpect(jsonPath("$.status").value("APPLIED"))
                 .andReturn();
 
-        String id = com.jayway.jsonpath.JsonPath.read(created.getResponse().getContentAsString(), "$.id").toString();
+        String id = com.jayway.jsonpath.JsonPath.read(
+                created.getResponse().getContentAsString(), "$.id").toString();
 
         mockMvc.perform(get("/api/v1/applications/" + id)
                         .header("Authorization", "Bearer " + ownerToken))
@@ -59,6 +65,9 @@ class JobTrackerApiIntegrationTest {
                 .andExpect(jsonPath("$[0].previousStatus").value("APPLIED"))
                 .andExpect(jsonPath("$[0].newStatus").value("INTERVIEW"));
 
+        String futureInterviewDateTime =
+                LocalDateTime.now().plusDays(7).withSecond(0).withNano(0).toString();
+
         mockMvc.perform(post("/api/v1/applications/" + id + "/interviews")
                         .header("Authorization", "Bearer " + ownerToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -66,25 +75,25 @@ class JobTrackerApiIntegrationTest {
                                 {
                                   "interviewRound": 1,
                                   "interviewType": "TECHNICAL",
-                                  "interviewDateTime": "2026-12-11T10:00:00",
+                                  "interviewDateTime": "%s",
                                   "interviewerName": "Hiring Manager"
                                 }
-                                """))
+                                """.formatted(futureInterviewDateTime)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.interviewRound").value(1));
 
         String futureFollowUpDate = LocalDate.now().plusDays(7).toString();
 
-MvcResult followUp = mockMvc.perform(post("/api/v1/applications/" + id + "/follow-ups")
-                .header("Authorization", "Bearer " + ownerToken)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                        {"followUpDate":"%s","description":"Ask about next steps"}
-                        """.formatted(futureFollowUpDate)))
-        .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.status").value("PENDING"))
-        .andReturn();
+        MvcResult followUp = mockMvc.perform(post("/api/v1/applications/" + id + "/follow-ups")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"followUpDate":"%s","description":"Ask about next steps"}
+                                """.formatted(futureFollowUpDate)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING"))
                 .andReturn();
+
         String followUpId = com.jayway.jsonpath.JsonPath.read(
                 followUp.getResponse().getContentAsString(), "$.id").toString();
 
@@ -116,6 +125,7 @@ MvcResult followUp = mockMvc.perform(post("/api/v1/applications/" + id + "/follo
 
     @Test
     void rejectsInvalidApplicationAndLoginReturnsAccessToken() throws Exception {
+
         String email = "user-" + UUID.randomUUID() + "@example.com";
         String token = register(email);
 
@@ -140,6 +150,7 @@ MvcResult followUp = mockMvc.perform(post("/api/v1/applications/" + id + "/follo
 
     @Test
     void refreshRotatesTokenAndLogoutRevokesIt() throws Exception {
+
         String email = "refresh-" + UUID.randomUUID() + "@example.com";
         String refreshToken = registerAndGetRefreshToken(email);
 
@@ -151,8 +162,10 @@ MvcResult followUp = mockMvc.perform(post("/api/v1/applications/" + id + "/follo
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
                 .andExpect(jsonPath("$.refreshToken").isNotEmpty())
-                .andExpect(jsonPath("$.refreshToken").value(org.hamcrest.Matchers.not(refreshToken)))
+                .andExpect(jsonPath("$.refreshToken")
+                        .value(org.hamcrest.Matchers.not(refreshToken)))
                 .andReturn();
+
         String rotatedToken = com.jayway.jsonpath.JsonPath.read(
                 refreshed.getResponse().getContentAsString(), "$.refreshToken");
 
@@ -179,6 +192,7 @@ MvcResult followUp = mockMvc.perform(post("/api/v1/applications/" + id + "/follo
     }
 
     private String register(String email) throws Exception {
+
         MvcResult result = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -188,10 +202,13 @@ MvcResult followUp = mockMvc.perform(post("/api/v1/applications/" + id + "/follo
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
                 .andExpect(jsonPath("$.password").doesNotExist())
                 .andReturn();
-        return com.jayway.jsonpath.JsonPath.read(result.getResponse().getContentAsString(), "$.accessToken");
+
+        return com.jayway.jsonpath.JsonPath.read(
+                result.getResponse().getContentAsString(), "$.accessToken");
     }
 
     private String registerAndGetRefreshToken(String email) throws Exception {
+
         MvcResult result = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -200,10 +217,13 @@ MvcResult followUp = mockMvc.perform(post("/api/v1/applications/" + id + "/follo
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.refreshToken").isNotEmpty())
                 .andReturn();
-        return com.jayway.jsonpath.JsonPath.read(result.getResponse().getContentAsString(), "$.refreshToken");
+
+        return com.jayway.jsonpath.JsonPath.read(
+                result.getResponse().getContentAsString(), "$.refreshToken");
     }
 
     private String applicationJson(String company) {
+
         return """
                 {
                   "companyName": "%s",
