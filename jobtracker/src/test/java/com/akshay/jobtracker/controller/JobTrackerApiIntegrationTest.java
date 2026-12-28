@@ -7,6 +7,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import java.time.LocalDate;
 
 import java.util.UUID;
 
@@ -72,14 +73,17 @@ class JobTrackerApiIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.interviewRound").value(1));
 
-        MvcResult followUp = mockMvc.perform(post("/api/v1/applications/" + id + "/follow-ups")
-                        .header("Authorization", "Bearer " + ownerToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"followUpDate":"2026-12-20","description":"Ask about next steps"}
-                                """))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("PENDING"))
+        String futureFollowUpDate = LocalDate.now().plusDays(7).toString();
+
+MvcResult followUp = mockMvc.perform(post("/api/v1/applications/" + id + "/follow-ups")
+                .header("Authorization", "Bearer " + ownerToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"followUpDate":"%s","description":"Ask about next steps"}
+                        """.formatted(futureFollowUpDate)))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.status").value("PENDING"))
+        .andReturn();
                 .andReturn();
         String followUpId = com.jayway.jsonpath.JsonPath.read(
                 followUp.getResponse().getContentAsString(), "$.id").toString();
