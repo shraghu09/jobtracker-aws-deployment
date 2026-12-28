@@ -1,0 +1,94 @@
+
+name: JobTracker CI-CD Pipeline
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  AWS_ACCOUNT_ID: "056743698140"
+
+jobs:
+  build-scan-push:
+    name: Build, Scan and Push
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Build backend
+        working-directory: jobtracker
+        run: |
+          chmod +x mvnw
+          ./mvnw clean package
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build backend Docker image
+        run: |
+          docker build -t jobtracker-backend:${GITHUB_SHA} ./jobtracker
+
+      - name: Build frontend Docker image
+        run: |
+          docker build -t jobtracker-frontend:${GITHUB_SHA} ./jobtrackerui
+
+      - name: Scan backend image using Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: jobtracker-backend:${{ github.sha }}
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Scan frontend image using Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: jobtracker-frontend:${{ github.sha }}
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Push images to ECR
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          docker tag jobtracker-backend:${GITHUB_SHA} \
+            $REGISTRY/jobtracker-backend:${GITHUB_SHA}
+          docker tag jobtracker-frontend:${GITHUB_SHA} \
+            $REGISTRY/jobtracker-frontend:${GITHUB_SHA}
+
+          docker push $REGISTRY/jobtracker-backend:${GITHUB_SHA}
+          docker push $REGISTRY/jobtracker-frontend:${GITHUB_SHA}
+
+          docker tag jobtracker-backend:${GITHUB_SHA} \
+            $REGISTRY/jobtracker-backend:latest
+          docker tag jobtracker-frontend:${GITHUB_SHA} \
+            $REGISTRY/jobtracker-frontend:latest
+
+          docker push $REGISTRY/jobtracker-backend:latest
+          docker push $REGISTRY/jobtracker-frontend:latest
